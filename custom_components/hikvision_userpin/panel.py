@@ -82,6 +82,7 @@ class HikvisionDataApiView(HomeAssistantView):
             "entries": entries,
             "users": device_users,
             "events": device_events,
+            "events_loading": coordinator.events_loading,
             "protected": protected,
             "today": today,
         })
@@ -102,7 +103,8 @@ class HikvisionQrBase64View(HomeAssistantView):
             qr_b64 = await hass.async_add_executor_job(qr_base64, value)
             return self.json({"qr_data": qr_b64})
         except Exception:
-            _LOGGER.exception("QR base64 view failed for value=%s", value)
+            # The value is an access credential, so it must not be logged.
+            _LOGGER.exception("QR base64 view failed")
             return self.json({"error": "QR generation failed"}, status_code=500)
 
 

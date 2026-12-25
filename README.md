@@ -227,6 +227,19 @@ recht schnell). Bleibt es auch nach dem Reset bei 401, sind die Zugangsdaten
 tatsächlich falsch – das Log sagt dann `authentication rejected by device after
 session reset – check username/password`.
 
+### Ereignisse fehlen kurz nach dem Start oder sind unvollständig
+
+Seit **v1.2.4** lädt die Integration beim Start zuerst die Benutzer und holt die
+Ereignisse im Hintergrund nach. Bis dahin steht `sensor.*_last_event` auf
+*unbekannt*, und die Ereignisse-Card zeigt „Ereignisse werden geladen…“.
+
+Jeder Ereigniscode aus `allowed_events` wird einzeln und bereits auf dem Gerät
+gefiltert abgefragt. Zum Schutz vor Endlosabrufen gelten zwei Grenzen
+(`const.py`): 50 Seiten je Ereigniscode (ca. 1.500 Ereignisse) und 120 Sekunden
+je Abruf. Wird eine Grenze erreicht, steht im Log eine Warnung `event search …
+stopped at …`, und die Liste ist unvollständig. Dann sehr häufige Codes aus
+`allowed_events` entfernen.
+
 ## Unterstützte Geräte
 
 Getestet mit Hikvision Zutrittskontrollgeräten, die die ISAPI-Schnittstelle unterstützen:
@@ -264,8 +277,8 @@ HACS erkennt Updates anhand der **GitHub-Releases** – ein reiner Tag genügt n
 Für jede neue Version daher:
 
 1. `"version"` in `custom_components/hikvision_userpin/manifest.json` erhöhen
-2. Änderung committen und taggen: `git tag v1.2.3 && git push origin main --tags`
-3. Release anlegen: `gh release create v1.2.3 --generate-notes`
+2. Eintrag in `CHANGELOG.md` ergänzen, Änderung committen und taggen: `git tag v1.2.4 && git push origin main --tags`
+3. Release anlegen: `gh release create v1.2.4 --generate-notes`
 
 ## Sicherheit
 

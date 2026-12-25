@@ -124,6 +124,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Create coordinator – first refresh may fail if device is unreachable;
     # we continue setup so views/services/panel stay available.
+    # This only loads users; events follow in the background (see below).
     coordinator = HikvisionCoordinator(hass, client, dict(options))
     try:
         await coordinator.async_config_entry_first_refresh()
@@ -147,6 +148,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if len(hass.data[DOMAIN]) == 1:
         async_register_services(hass)
         await async_register_panel(hass)
+
+    # Fetching events can take minutes on a slow device, so it must not block
+    # setup. The task is cancelled automatically when the entry is unloaded.
+    entry.async_create_background_task(
+        hass,
+        coordinator.async_load_initial_events(),
+        name=f"{DOMAIN} initial events {entry.entry_id}",
+    )
 
     # Listen for option updates
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))

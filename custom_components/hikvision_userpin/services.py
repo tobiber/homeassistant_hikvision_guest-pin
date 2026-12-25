@@ -90,6 +90,7 @@ async def async_handle_create_user(hass: HomeAssistant, call: ServiceCall) -> No
     end_date = end_dt.strftime("%Y-%m-%d")
 
     card_id = generate_card_id()
+    # Also the content of the QR code, i.e. an access credential: never log it.
     employee_no = card_id
 
     result = await hass.async_add_executor_job(
@@ -122,8 +123,7 @@ async def async_handle_create_user(hass: HomeAssistant, call: ServiceCall) -> No
         )
 
     _LOGGER.info(
-        "User %s created with card %s, valid %s to %s",
-        name, card_id, start_date, end_date,
+        "User %s created, valid %s to %s", name, start_date, end_date,
     )
     await coordinator.async_request_refresh()
 
@@ -145,7 +145,7 @@ async def async_handle_delete_user(hass: HomeAssistant, call: ServiceCall) -> No
             f"Benutzer {employee_no} konnte nicht gelöscht werden ({detail})"
         )
 
-    _LOGGER.info("Deleted user %s from device", employee_no)
+    _LOGGER.info("Deleted user from device")
     await coordinator.async_request_refresh()
 
 
@@ -173,7 +173,7 @@ async def async_handle_extend_user(hass: HomeAssistant, call: ServiceCall) -> No
             f"Benutzer {employee_no} konnte nicht verlängert werden ({detail})"
         )
 
-    _LOGGER.info("Extended user %s validity to %s", employee_no, new_end_str)
+    _LOGGER.info("Extended user validity to %s", new_end_str)
     await coordinator.async_request_refresh()
 
 
@@ -195,9 +195,7 @@ async def async_handle_deactivate_user(hass: HomeAssistant, call: ServiceCall) -
             f"Benutzer {employee_no} konnte nicht deaktiviert werden ({detail})"
         )
 
-    _LOGGER.info(
-        "Deactivated user %s (validity set to %s - %s)", employee_no, begin, end,
-    )
+    _LOGGER.info("Deactivated user (validity set to %s - %s)", begin, end)
     await coordinator.async_request_refresh()
 
 

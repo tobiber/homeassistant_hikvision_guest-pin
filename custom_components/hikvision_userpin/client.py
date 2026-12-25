@@ -7,6 +7,8 @@ import logging
 import secrets
 import string
 import threading
+import time
+import uuid
 from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any, Dict, List, Optional, Set
@@ -15,7 +17,7 @@ import qrcode
 import requests
 from requests.auth import HTTPDigestAuth
 
-from .const import DEFAULT_ALLOWED_EVENTS, EVENT_LABELS
+from .const import DEFAULT_ALLOWED_EVENTS, EVENT_LABELS, EVENT_MAX_PAGES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -490,14 +492,30 @@ class HikvisionClient:
             data = resp.json()
             return data.get("UserInfoSearch", {}).get("UserInfo", []) or []
         except ValueError:
-            raise ConnectionError(f"Invalid JSON from device: {resp.text[:200]}")
+            # Do not include the body: it may contain employee/card numbers.
+            raise ConnectionError("Invalid JSON from device for user search")
 
     def search_events(
         self,
         start: datetime,
         end: datetime,
         max_results: Optional[int] = None,
+        *,
+        major: int = 0,
+        minor: int = 0,
+        max_pages: int = EVENT_MAX_PAGES,
+        deadline: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
+        """Search device events, following the pagination of the device.
+
+        ``major``/``minor`` are applied by the device itself; 0/0 means all
+        events. The search stops after ``max_pages`` pages or once
+        ``time.monotonic()`` reaches ``deadline``. It then logs a warning and
+        returns the events collected so far. A request already in flight is
+        not aborted, so the deadline can be overrun by one HTTP timeout.
+
+        Raises ``ConnectionError`` if the first page cannot be fetched.
+        """
         def fmt(dt: datetime) -> str:
             return dt.astimezone().isoformat(timespec="seconds")
 
@@ -516,11 +534,13 @@ class HikvisionClient:
 
         payload = {
             "AcsEventCond": {
-                "searchID": "1",
+                # Unique per search, but constant across its pages: the
+                # device uses it to tie the pages of one search together.
+                "searchID": str(uuid.uuid4()),
                 "searchResultPosition": 0,
                 "maxResults": max_results or 200,
-                "major": 0,
-                "minor": 0,
+                "major": major,
+                "minor": minor,
                 "startTime": fmt(start),
                 "endTime": fmt(end),
                 "employeeNoString": "",
@@ -530,26 +550,65 @@ class HikvisionClient:
 
         results: List[Dict[str, Any]] = []
         position = 0
-        first_request = True
+        pages = 0
         while True:
+            limit = None
+            if pages >= max_pages:
+                limit = f"page limit of {max_pages}"
+            elif deadline is not None and time.monotonic() >= deadline:
+                limit = "time limit"
+            if limit:
+                _LOGGER.warning(
+                    "Hikvision event search %s/%s stopped at %s after %s "
+                    "pages; returning %s events, the result is incomplete",
+                    major, minor, limit, pages, len(results),
+                )
+                break
+
             payload["AcsEventCond"]["searchResultPosition"] = position
             resp = self._post_raw(
                 "/ISAPI/AccessControl/AcsEvent?format=json", payload,
             )
             if not resp:
-                if first_request:
+                if pages == 0:
                     raise ConnectionError("Device unreachable or returned error for event search")
                 break
-            first_request = False
+            pages += 1
             try:
                 data = resp.json()
             except ValueError:
-                _LOGGER.error("Hikvision event parse failed: %s", resp.text)
+                _LOGGER.error(
+                    "Hikvision event search %s/%s: invalid JSON on page %s",
+                    major, minor, pages,
+                )
+                break
+
+            ok, detail = self._parse_status(resp)
+            if not ok:
+                if pages == 1:
+                    raise ConnectionError(
+                        f"Device rejected event search {major}/{minor}: {detail}"
+                    )
+                _LOGGER.error(
+                    "Hikvision event search %s/%s rejected on page %s: %s",
+                    major, minor, pages, detail,
+                )
                 break
 
             acs_block = (
                 data.get("AcsEvent") or data.get("AcsEventSearchResult") or {}
             )
+            status = ""
+            num = None
+            if isinstance(acs_block, dict):
+                status = str(
+                    acs_block.get("responseStatusStrg", "")
+                ).upper()
+                num = acs_block.get("numOfMatches")
+            if status.startswith("NO MATCH"):
+                # Regular answer for "no such events", not an error.
+                break
+
             page_events: List[Dict[str, Any]] = []
             if isinstance(acs_block, dict):
                 if isinstance(acs_block.get("InfoList"), list):
@@ -559,20 +618,14 @@ class HikvisionClient:
             if not page_events:
                 page_events = extract_events(data)
             if not page_events:
-                _LOGGER.info(
-                    "Hikvision events empty, response: %s", resp.text[:1000],
+                _LOGGER.debug(
+                    "Hikvision event search %s/%s: page %s is empty (status %s)",
+                    major, minor, pages, status or "-",
                 )
                 break
 
             results.extend(page_events)
 
-            status = ""
-            num = None
-            if isinstance(acs_block, dict):
-                status = str(
-                    acs_block.get("responseStatusStrg", "")
-                ).upper()
-                num = acs_block.get("numOfMatches")
             if status != "MORE":
                 break
             if num is None or not isinstance(num, int) or num <= 0:

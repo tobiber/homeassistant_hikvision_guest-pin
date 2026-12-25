@@ -19,6 +19,11 @@ DEFAULT_TIMEOUT = 8.0
 DEFAULT_SCAN_INTERVAL = 300
 DEFAULT_VERIFY_SSL = False
 
+# Safety limits for one event fetch. The device returns about 30 events per
+# page at roughly one second per page, regardless of the requested page size.
+EVENT_MAX_PAGES = 50  # per search, i.e. per event type
+EVENT_MAX_DURATION = 120.0  # seconds, shared by all event types of one fetch
+
 # Event labels
 EVENT_LABELS = {
     (5, 75): "Authentifizierung erfolgreich (FaceID)",
