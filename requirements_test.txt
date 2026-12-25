@@ -1,0 +1,4 @@
+# Brings a matching Home Assistant version along
+pytest-homeassistant-custom-component
+qrcode[pil]==7.4.2
+requests

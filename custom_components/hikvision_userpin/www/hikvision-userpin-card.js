@@ -710,9 +710,22 @@ class HikvisionUserPinUsersCard extends HikvisionBaseCard {
 /* ================================================================== */
 /*  CARD 2: Events with paging                                        */
 /* ================================================================== */
+const EVENTS_POLL_MS = 5000;
+
 class HikvisionUserPinEventsCard extends HikvisionBaseCard {
-  constructor() { super(); this._page = 0; }
+  constructor() { super(); this._page = 0; this._pollTimer = null; }
   getCardSize() { return 5; }
+
+  connectedCallback() { this._schedulePoll(); }
+  disconnectedCallback() { clearTimeout(this._pollTimer); }
+
+  /* After a HA start the events arrive later than the users. No sensor that
+     triggers a reload changes then, so poll until they are there. */
+  _schedulePoll() {
+    clearTimeout(this._pollTimer);
+    if (!this.isConnected || !this._data || !this._data.events_loading) return;
+    this._pollTimer = setTimeout(() => this._fetchData(), EVENTS_POLL_MS);
+  }
 
   _render() {
     const root = this.shadowRoot;
@@ -729,6 +742,7 @@ class HikvisionUserPinEventsCard extends HikvisionBaseCard {
       </ha-card>
     `;
     if (d) this._attachEvt(d);
+    this._schedulePoll();
   }
 
   _renderContent(d) {
@@ -756,6 +770,8 @@ class HikvisionUserPinEventsCard extends HikvisionBaseCard {
           <span class="pg-info">Seite ${this._page + 1} / ${tp}</span>
           <button class="btn btn-secondary" id="pg-next" ${this._page >= tp - 1 ? "disabled" : ""}>Weiter &#9654;</button>
         </div>`;
+    } else if (d.events_loading) {
+      html += `<p class="loading">Ereignisse werden geladen…</p>`;
     } else {
       html += `<p>Keine Ereignisse gefunden.</p>`;
     }
