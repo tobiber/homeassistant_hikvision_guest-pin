@@ -801,11 +801,18 @@ class HikvisionUserPinEventsCard extends HikvisionBaseCard {
 /* ================================================================== */
 /*  Register                                                          */
 /* ================================================================== */
-customElements.define("hikvision-userpin-users", HikvisionUserPinUsersCard);
-customElements.define("hikvision-userpin-events", HikvisionUserPinEventsCard);
-
+/* The module can be evaluated twice, e.g. when a manually added Lovelace
+   resource uses a different URL (?v=...) than the integration. A second
+   define() for the same name would throw, so register only what is missing. */
 window.customCards = window.customCards || [];
-window.customCards.push(
-  { type: "hikvision-userpin-users",  name: "Hikvision Benutzer",    description: "Benutzertabelle mit PIN-Schutz, QR-Codes und Anlegen-Formular." },
-  { type: "hikvision-userpin-events", name: "Hikvision Ereignisse",  description: "Ereignistabelle mit Blättern (10 pro Seite)." }
-);
+for (const [type, cls, name, description] of [
+  ["hikvision-userpin-users", HikvisionUserPinUsersCard, "Hikvision Benutzer",
+    "Benutzertabelle mit PIN-Schutz, QR-Codes und Anlegen-Formular."],
+  ["hikvision-userpin-events", HikvisionUserPinEventsCard, "Hikvision Ereignisse",
+    "Ereignistabelle mit Blättern (10 pro Seite)."],
+]) {
+  if (!customElements.get(type)) customElements.define(type, cls);
+  if (!window.customCards.some((c) => c.type === type)) {
+    window.customCards.push({ type, name, description });
+  }
+}
