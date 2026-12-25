@@ -11,6 +11,8 @@
   werden zuerst geladen, Ereignisse folgen im Hintergrund.
 - „NO MATCH“ gilt als leeres Ergebnis.
 - Jede Ereignissuche verwendet eine eigene `searchID`.
+- Wird die Card-Datei doppelt geladen (z. B. über eine manuell angelegte
+  Ressource mit `?v=…`), führt das nicht mehr zu einem Fehler im Browser.
 
 ### Neu
 
